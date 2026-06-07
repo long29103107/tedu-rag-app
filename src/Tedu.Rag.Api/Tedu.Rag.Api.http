@@ -1,0 +1,11 @@
+@Tedu.Rag.Api_HostAddress = http://localhost:5218
+
+GET {{Tedu.Rag.Api_HostAddress}}/
+Accept: application/json
+
+###
+
+GET {{Tedu.Rag.Api_HostAddress}}/health
+Accept: application/json
+
+###
