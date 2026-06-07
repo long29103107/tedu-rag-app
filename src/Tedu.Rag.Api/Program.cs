@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http.Features;
 using OpenAI.Chat;
 using OpenAI.Embeddings;
 using Scalar.AspNetCore;
@@ -5,6 +6,7 @@ using Tedu.Rag.Api.Models;
 using Tedu.Rag.Api.Services;
 using Tedu.Rag.Api.Services.Embedding;
 using Tedu.Rag.Api.Services.Llm;
+using Tedu.Rag.Api.Services.Tools;
 using Tedu.Rag.Api.Services.Vector;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -45,6 +47,12 @@ else
 builder.Services.AddSingleton<IQdrantClient, QdrantHttpClient>();
 
 builder.Services.AddSingleton<RagPipeline>();
+
+builder.Services.AddSingleton<SearchDocsTool>();
+builder.Services.Configure<FormOptions>(o =>
+{
+    o.MultipartBodyLengthLimit = 1024 * 1024 * 200; // 200MB    
+});
 
 var app = builder.Build();
 app.MapOpenApi();

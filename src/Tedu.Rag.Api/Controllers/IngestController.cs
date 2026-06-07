@@ -1,14 +1,15 @@
-﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc;
 using Tedu.Rag.Api.Models;
 using Tedu.Rag.Api.Services;
 using Tedu.Rag.Api.Services.Text;
 
 namespace Tedu.Rag.Api.Controllers;
 
-[Route("api/[controller]")]
 [ApiController]
+[Route("ingest")]
 public class IngestController(RagPipeline rag, Config cfg) : ControllerBase
 {
+
     [HttpPost("upload")]
     [Consumes("multipart/form-data")]
     [DisableRequestSizeLimit]
@@ -18,7 +19,6 @@ public class IngestController(RagPipeline rag, Config cfg) : ControllerBase
         if (files == null || files.Count == 0) return BadRequest("No files.");
 
         var chunks = new List<(string text, string? source)>();
-
         foreach (var file in files)
         {
             var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
@@ -34,7 +34,6 @@ public class IngestController(RagPipeline rag, Config cfg) : ControllerBase
                 ".txt" or ".md" => await System.IO.File.ReadAllTextAsync(tmp, ct),
                 _ => ""
             };
-
             System.IO.File.Delete(tmp);
 
             if (string.IsNullOrWhiteSpace(raw)) continue;
@@ -43,15 +42,8 @@ public class IngestController(RagPipeline rag, Config cfg) : ControllerBase
                 chunks.Add((ch, file.FileName));
         }
 
-        if (chunks.Count == 0)
-            return BadRequest("No extractable text. Support: .pdf, .txt, .md");
-
+        if (chunks.Count == 0) return BadRequest("No extractable text. Support: .pdf, .txt, .md");
         await rag.IngestAsync(chunks, ct);
-
-        return Ok(new
-        {
-            Ingested = chunks.Count,
-            Files = files.Count
-        });
+        return Ok(new { Ingested = chunks.Count, Files = files.Count });
     }
 }
