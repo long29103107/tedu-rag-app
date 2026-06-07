@@ -6,24 +6,24 @@ using Tedu.Rag.Api.Services.Vector;
 namespace Tedu.Rag.Api.Services;
 
 public class RagPipeline(
-    IEmbeddingProvider emb,
+    IEmbeddingProvider embeddingProvider,
     Config config,
-    IQdrantClient vec,
+    IQdrantClient vectorClient,
     ILlmChatProvider llmChatProvider)
 {
     public async Task IngestAsync(
         IEnumerable<(string text, string? source)> chunks,
         CancellationToken ct = default)
     {
-        int dim = await emb.GetDimAsync(ct);
+        int dim = await embeddingProvider.GetDimAsync(ct);
 
-        await vec.EnsureCollectionAsync(dim, ct);
+        await vectorClient.EnsureCollectionAsync(dim, ct);
 
         var list = new List<VecPoint>();
 
         foreach (var (text, source) in chunks)
         {
-            var vec = await emb.EmbedAsync(text, ct);
+            var vec = await embeddingProvider.EmbedAsync(text, ct);
 
             list.Add(
                 new VecPoint(
@@ -33,38 +33,74 @@ public class RagPipeline(
                     source));
         }
 
-        await vec.UpsertAsync(list, ct);
+        await vectorClient.UpsertAsync(list, ct);
     }
 
-    public async Task<string> AskAsync(
+    public async Task<QueryResponse> AskAsync(
         string question,
         int? topK,
         CancellationToken cancellationToken = default)
     {
-        var dim = await emb.GetDimAsync(cancellationToken);
+        var dim = await embeddingProvider.GetDimAsync(cancellationToken);
 
-        await vec.EnsureCollectionAsync(dim, cancellationToken);
+        await vectorClient.EnsureCollectionAsync(dim, cancellationToken);
 
-        var qvec = await emb.EmbedAsync(question, cancellationToken);
+        var questionVector = await embeddingProvider.EmbedAsync(
+            question,
+            cancellationToken);
 
-        var hits = await vec.SearchAsync(
-            qvec,
+        var hits = await vectorClient.SearchAsync(
+            questionVector,
             topK ?? config.Rag.TopK,
             cancellationToken);
 
+        // Filter by minimum score
+        var filteredHits = hits
+            .Where(h => h.Score >= config.Rag.MinScore)
+            .ToList();
+
+        if (filteredHits.Count == 0)
+        {
+            return new QueryResponse(
+                "Cannot find any matched context data in your knowledge base.",
+                new List<QueryHit>());
+        }
+
+        // Deduplicate by text fingerprint
+        var seenHits = new HashSet<string>();
+        var dedupedHits = new List<VecHit>();
+
+        foreach (var h in filteredHits)
+        {
+            var fp = Fingerprint(h.Text);
+            if (seenHits.Contains(fp))
+                continue;
+
+            seenHits.Add(fp);
+            dedupedHits.Add(h);
+        }
+
+        // Make a numbered list of context hits
+        var numbered = dedupedHits.Select((h, i) => (Idx: i + 1, Hit: h)).ToList();
+
+        // Citations like [#1] Source (score=0.987)
+        var citations = string.Join(
+            "\n",
+            numbered.Select(x =>
+                $"[#{x.Idx}] {x.Hit.Source ?? x.Hit.Id} (score={x.Hit.Score:0.000})")); 
+        
+        // Context blocks
         var context = string.Join(
             "\n---\n",
-            hits.Select(h => h.Text));
-
-        // Step 1: Retrieve relevant documents from the vector store
-        string relevantDocs = string.Empty;
-
-        // Step 2: Construct the prompt for the LLM
+            numbered.Select(x => $"ID:{x.Idx}\n{x.Hit.Text}")); 
+        
+        // // IMPORTANT: Adjust the prompt below to fit your LLM provider's token limit.
         var systemPrompt =
-            "You are a helpful assistant. Answer ONLY from the provided CONTEXT. If not found, say you don't know. Keep answers concise. Include bullet points where useful.";
+            "You must answer ONLY using the CONTEXT. If not found, reply: 'I don't know'. " +
+            "Cite context IDs in square brackets like [#1], [#2]. Be concise.";
 
         var userPrompt =
-            $"QUESTION:\n{question}\n\nCONTEXT:\n{context}";
+            $"QUESTION:\n{question}\n\nCONTEXT (each block has ID):\n{context}";
 
         // Step 3: Get the answer from the LLM
         var answer = await llmChatProvider.AskAsync(
@@ -72,6 +108,25 @@ public class RagPipeline(
             userPrompt,
             cancellationToken);
 
-        return answer;
+        // Append sources to the answer
+        answer += "\n\nSources:\n" + citations;
+
+        var respHits = dedupedHits
+            .Select(h => new QueryHit(h.Id, h.Score, h.Text, h.Source))
+            .ToList();
+
+        return new QueryResponse(answer, respHits);
+    }
+
+    static string Fingerprint(string s)
+    {
+        using var sha = System.Security.Cryptography.SHA256.Create();
+
+        var bytes = System.Text.Encoding.UTF8.GetBytes(
+            s.Trim().ToLowerInvariant());
+
+        return Convert.ToHexString(
+                sha.ComputeHash(bytes))
+            .Substring(0, 16);
     }
 }
