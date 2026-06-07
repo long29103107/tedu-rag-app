@@ -5,6 +5,16 @@
 
 # dotenv files
 .env
+.env.local
+.env.*.local
+
+# Frontend app (Vite/React)
+src/FrontendApp/dist/
+src/FrontendApp/dist-ssr/
+src/FrontendApp/.vite/
+src/FrontendApp/.eslintcache
+src/FrontendApp/*.tsbuildinfo
+src/FrontendApp/coverage/
 
 # User-specific files
 *.rsuser

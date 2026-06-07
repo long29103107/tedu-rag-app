@@ -16,7 +16,7 @@ public class QuaryController(RagPipeline rag) : ControllerBase
             return BadRequest("Question cannot be empty.");
         }
 
-        var answer = await rag.AskAsync(request.Question, cancellationToken);
+        var answer = await rag.AskAsync(request.Question, request.TopK ,  cancellationToken);
         return Ok(new { Answer = answer });
     }
 }

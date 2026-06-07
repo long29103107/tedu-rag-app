@@ -2,7 +2,7 @@
 
 namespace Tedu.Rag.Api.Services.Llm;
 
-public class OpenAiChatProvider(ChatClient chatClient) : ILlmChatProvider
+public class OpenAIChatProvider(ChatClient chatClient) : ILlmChatProvider
 {
     public async Task<string?> AskAsync(string system, string user, CancellationToken cancellationToken)
     {
