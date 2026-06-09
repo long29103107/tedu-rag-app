@@ -10,7 +10,40 @@ public class Config
 
     public QdrantConfig Qdrant { get; set; } = new();
 
+    public DeepSeekConfig DeepSeek { get; set; } = new();
+
+    public Router9Config Router9 { get; set; } = new();
+
     public RagConfig Rag { get; set; } = new();
+}
+
+public class Router9Config
+{
+    public string BaseUrl { get; set; } = "https://router9.longthedragon.site";
+
+    public string ApiKey { get; set; } = string.Empty;
+
+    public string ChatModel { get; set; } = "gemini-2.5-flash";
+
+    public string EmbedModel { get; set; } = "gemini-embedding-001";
+
+    public string ChatPath { get; set; } = "v1/chat/completions";
+
+    public string EmbedPath { get; set; } = "v1/embeddings";
+}
+
+public class DeepSeekConfig
+{
+    public string BaseUrl { get; set; } = "http://localhost:8080";
+
+    public string ApiKey { get; set; } = string.Empty;
+
+    public string ChatModel { get; set; } = "deepseek-chat";
+
+    public string EmbedModel { get; set; } = "deepseek-embed";
+
+    // Path to post chat requests. e.g. "api/chat" or "router/9"
+    public string ChatPath { get; set; } = "api/chat";
 }
 
 public class OpenAIConfig

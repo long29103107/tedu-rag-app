@@ -1,6 +1,7 @@
 ﻿using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using OpenAI.Chat;
+using Tedu.Rag.Api.Services.Llm;
 using Tedu.Rag.Api.Services.Tools;
 
 namespace Tedu.Rag.Api.Controllers
@@ -9,7 +10,11 @@ namespace Tedu.Rag.Api.Controllers
 
     [ApiController]
     [Route("chat")]
-    public class RagChatController(ChatClient chat, SearchDocsTool search) : ControllerBase
+    public class RagChatController(
+        IServiceProvider services,
+        ILlmChatProvider llmChatProvider,
+        SearchDocsTool search
+    ) : ControllerBase
     {
         [HttpPost("assist")]
         public async Task<IActionResult> Assist(
@@ -17,6 +22,14 @@ namespace Tedu.Rag.Api.Controllers
             CancellationToken ct
         )
         {
+            var chat = services.GetService<ChatClient>();
+            if (chat is null)
+            {
+                return BadRequest(
+                    "The OpenAI ChatClient is not registered. Use Provider=OpenAI for /chat/assist or call /chat/router9/assist with Provider=Router9."
+                );
+            }
+
             var searchTool = ChatTool.CreateFunctionTool(
                 functionName: nameof(SearchDocsTool),
                 functionDescription: "Semantic vector search over the knowledge base. Returns relevant passages for the user's query.",
@@ -90,6 +103,41 @@ namespace Tedu.Rag.Api.Controllers
             return BadRequest("Unexpected exit from chat loop.");
         }
 
+        [HttpPost("router9/assist")]
+        public async Task<IActionResult> Router9Assist(
+            [FromBody] ToolRagChatRequest req,
+            CancellationToken ct
+        )
+        {
+            if (llmChatProvider is not Router9ChatProvider)
+            {
+                return BadRequest("Set Provider=Router9 to use /chat/router9/assist.");
+            }
+
+            string resultJson = await search.InvokeAsync(req.Message, req.TopK, req.MinScore, ct);
+            var hits = ParseHits(resultJson);
+
+            if (hits.Count == 0)
+            {
+                return Ok(new { reply = "I don't know." });
+            }
+
+            var system =
+                "You are a retrieval-augmented assistant. "
+                + "Answer ONLY using the provided search result JSON. "
+                + "Cite passages inline with [#ordinal] and list sources at the end. "
+                + "If the provided search result JSON has no useful answer, say you don't know.";
+
+            var user =
+                $"QUESTION:\n{req.Message}\n\n"
+                + $"SEARCH_RESULT_JSON:\n{resultJson}";
+
+            var reply = await llmChatProvider.AskAsync(system, user, ct) ?? string.Empty;
+            reply += BuildCitations(hits);
+
+            return Ok(new { reply });
+        }
+
         private static List<(int Ordinal, string Source, double Score)> ParseHits(string resultJson)
         {
             var hits = new List<(int, string, double)>();
@@ -121,7 +169,7 @@ namespace Tedu.Rag.Api.Controllers
             return "\n\nSources:\n"
                 + string.Join(
                     "\n",
-                    hits.Select(h => $"[#${h.Ordinal}] {h.Source} (score={h.Score:0.000})")
+                    hits.Select(h => $"[#{h.Ordinal}] {h.Source} (score={h.Score:0.000})")
                 );
         }
 

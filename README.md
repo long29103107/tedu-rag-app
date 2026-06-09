@@ -63,6 +63,14 @@ To use the placeholder Ollama provider:
 dotnet user-secrets set "Provider" "Ollama" --project src/Tedu.Rag.Api
 ```
 
+To use Router9 chat completions:
+
+```powershell
+dotnet user-secrets set "Provider" "Router9" --project src/Tedu.Rag.Api
+dotnet user-secrets set "Router9:ApiKey" "<your-router9-api-key>" --project src/Tedu.Rag.Api
+dotnet user-secrets set "Router9:ChatModel" "gemini-2.5-flash" --project src/Tedu.Rag.Api
+```
+
 ## Run the API
 
 From the repository root:

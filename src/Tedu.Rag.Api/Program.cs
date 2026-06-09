@@ -11,6 +11,7 @@ using Tedu.Rag.Api.Services.Vector;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddOpenApi();
+builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddHealthChecks();
 if (builder.Environment.IsDevelopment())
 {
@@ -20,34 +21,34 @@ if (builder.Environment.IsDevelopment())
 var configuration = builder.Configuration.Get<Config>() ?? new Config();
 builder.Services.AddSingleton(configuration);
 builder.Services.AddHttpClient();
+builder.Services.AddControllers();
 
-//Register Open AI
-if (configuration.Provider == "OpenAI")
+// Register providers
+if (configuration.Provider.Equals("OpenAI", StringComparison.OrdinalIgnoreCase))
 {
     builder.Services.AddSingleton<ILlmChatProvider, OpenAIChatProvider>();
-
-    builder.Services.AddSingleton(
-        new ChatClient(
-            configuration.OpenAI.ChatModel,
-            configuration.OpenAI.ApiKey));
-
+    builder.Services.AddSingleton(new ChatClient(configuration.OpenAI.ChatModel, configuration.OpenAI.ApiKey));
+    
     builder.Services.AddSingleton<IEmbeddingProvider, OpenAIEmbeddingProvider>();
-
-    builder.Services.AddSingleton(
-        new EmbeddingClient(
-            configuration.OpenAI.EmbedModel,
-            configuration.OpenAI.ApiKey));
+    builder.Services.AddSingleton(new EmbeddingClient(configuration.OpenAI.EmbedModel, configuration.OpenAI.ApiKey));
+}
+else if (configuration.Provider.Equals("DeepSeek", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddSingleton<ILlmChatProvider, DeepSeekChatProvider>();
+    builder.Services.AddSingleton<IEmbeddingProvider, DeepSeekEmbeddingProvider>();
+}
+else if (configuration.Provider.Equals("Router9", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddSingleton<ILlmChatProvider, Router9ChatProvider>();
+    builder.Services.AddSingleton<IEmbeddingProvider, Router9EmbeddingProvider>();
 }
 else
 {
     builder.Services.AddSingleton<ILlmChatProvider, OllamaChatProvider>();
-
     builder.Services.AddSingleton<IEmbeddingProvider, OllamaEmbeddingProvider>();
 }
 builder.Services.AddSingleton<IQdrantClient, QdrantHttpClient>();
-
 builder.Services.AddSingleton<RagPipeline>();
-
 builder.Services.AddSingleton<SearchDocsTool>();
 builder.Services.Configure<FormOptions>(o =>
 {
@@ -57,6 +58,10 @@ builder.Services.Configure<FormOptions>(o =>
 var app = builder.Build();
 app.MapOpenApi();
 app.MapScalarApiReference("/scalar");
+app.UseSwaggerUI(options =>
+{
+    options.SwaggerEndpoint("/openapi/v1.json", "Tedu RAG API v1");
+});
 app.UseHttpsRedirection();
 app.MapHealthChecks("/health");
 app.MapControllers();
